@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary
+pydantic
+celery
+redis
+python-multipart
+sse-starlette
+pdfplumber
+PyPDF2
+python-docx
+openpyxl
+chardet
