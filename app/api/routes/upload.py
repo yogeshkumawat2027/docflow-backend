@@ -1,6 +1,6 @@
 import os
 from uuid import uuid4
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks
 from app.core.database import SessionLocal
 from app.core.config import settings
 from app.models.document import Document
@@ -17,7 +17,7 @@ async def upload_info():
     }
 
 @router.post("/upload")
-async def upload(file: UploadFile = File(...)):
+async def upload(file: UploadFile = File(...), background_tasks: BackgroundTasks = None):
     try:
         if not file.filename:
             raise HTTPException(status_code=400, detail="Filename is required")
@@ -45,12 +45,20 @@ async def upload(file: UploadFile = File(...)):
             db.commit()
             db.refresh(job)
 
-            # Lazy-import to avoid Celery hang at app startup
-            try:
-                from app.workers.tasks import process_document
-                process_document.delay(job.id, doc.id)
-            except Exception as celery_err:
-                print(f"Celery task queue warning (non-blocking): {celery_err}")
+            # Use BackgroundTasks instead of Celery (no extra services needed)
+            if background_tasks:
+                try:
+                    from app.workers.tasks import process_document_sync
+                    background_tasks.add_task(process_document_sync, job.id, doc.id)
+                except Exception as bg_err:
+                    print(f"Background task warning (non-blocking): {bg_err}")
+            
+            # CELERY COMMENTED OUT - Uncomment to use with Celery worker service
+            # try:
+            #     from app.workers.tasks import process_document
+            #     process_document.delay(job.id, doc.id)
+            # except Exception as celery_err:
+            #     print(f"Celery task queue warning (non-blocking): {celery_err}")
 
             return {
                 "message": "uploaded",
